@@ -1,0 +1,161 @@
+---
+import BaseLayout from '../components/BaseLayout.astro';
+import collegesData from '../data/colleges.json';
+import type { CollegeRecord } from '../lib/types';
+import { formatNumber } from '../lib/format';
+import { REACH_WINDOW } from '../lib/odds-engine';
+import { SAT_SCORES, satPath } from '../lib/states';
+
+const colleges = collegesData as CollegeRecord[];
+const withSat = colleges.filter((college) => college.sat25 !== null && college.sat75 !== null).length;
+
+const title = 'How CollegeOdds Calculates Admission Odds — Methodology, Data & Disclosures';
+const description =
+  'The complete methodology behind CollegeOdds: federal IPEDS / College Scorecard data, a transparent acceptance-rate × academic-position model, Safety/Target/Reach band definitions, and our Amazon Associates affiliate disclosure.';
+
+const site = 'https://collegeodds.online';
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'CollegeOdds Methodology',
+    url: `${site}/methodology/`,
+    description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'CollegeOdds', item: `${site}/` },
+      { '@type': 'ListItem', position: 2, name: 'Methodology', item: `${site}/methodology/` },
+    ],
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonical="/methodology/" jsonLd={jsonLd}>
+  <nav aria-label="Breadcrumb" class="text-xs text-ink-3">
+    <ol class="flex flex-wrap items-center gap-2">
+      <li><a class="text-ink-3 no-underline hover:text-navy hover:underline" href="/">Home</a></li>
+      <li aria-hidden="true">/</li>
+      <li aria-current="page" class="font-medium text-ink-2">Methodology</li>
+    </ol>
+  </nav>
+
+  <header class="mt-4">
+    <p class="eyebrow">Methodology &amp; sources</p>
+    <h1 class="font-display display-1 mt-2 text-navy">How the odds are calculated</h1>
+    <p class="mt-4 max-w-2xl text-lg leading-relaxed text-ink-2">
+      CollegeOdds is a planning tool, not a crystal ball. Everything is computed from public federal
+      data with a model you can inspect end to end. Here is exactly how it works.
+    </p>
+  </header>
+
+  <article class="prose-editorial mt-8 max-w-3xl pb-8">
+    <h2>1. Where the data comes from</h2>
+    <p>
+      Every college profile is compiled from the U.S. Department of Education's
+      <strong>College Scorecard</strong> (the public face of the <strong>IPEDS</strong> collection).
+      The archive covers <strong>{formatNumber(colleges.length)}</strong> four-year institutions
+      across {formatNumber(new Set(colleges.map((college) => college.state)).size)} states and
+      territories — currently operating schools with at least 100 undergraduates and a reported
+      admission rate. {formatNumber(withSat)} of them also report an SAT middle 50% range.
+    </p>
+    <p>
+      Each record includes the acceptance rate, 25th–75th percentile SAT and ACT ranges where
+      reported, undergraduate enrollment, cost of attendance, net price after aid, and a modeled GPA
+      planning profile. The current archive reflects the <strong>2024 admissions cohort</strong>
+      published in the 2025–26 federal release.
+    </p>
+    <p>
+      Applicant, admitted, and enrolled counts are not published in this federal release, so they are
+      never estimated. The GPA profile is <strong>modeled</strong> from each college's selectivity and
+      test-score midpoint, and every surface that shows it says so.
+    </p>
+
+    <h2>2. The odds model</h2>
+    <p>For each college, CollegeOdds computes a single transparent estimate:</p>
+    <p class="rounded-lg border border-line bg-card p-4 text-sm">
+      <code class="tnum">
+        estimated odds = acceptance rate × test-position factor × GPA-position factor × in-state
+        factor
+      </code>
+    </p>
+    <ul>
+      <li>
+        <strong>Test-position factor.</strong> Your SAT (or ACT) is placed inside the college's
+        reported 25th–75th band. Sitting at the 25th percentile leaves the estimate unchanged from the
+        acceptance rate; each band-width above raises it, each band-width below lowers it. The factor
+        is capped so no single number can swing the estimate absurdly.
+      </li>
+      <li>
+        <strong>GPA-position factor.</strong> The same logic applied to your unweighted GPA against
+        the college's modeled GPA profile, with a smaller weight than test scores.
+      </li>
+      <li>
+        <strong>In-state factor.</strong> Public universities often admit in-state students at higher
+        rates, so a small boost (1.08×) applies when your home state matches a public college's
+        state.
+      </li>
+      <li>
+        <strong>Test-optional applicants.</strong> If you choose test-optional, the test factor is
+        dropped and GPA plus the acceptance rate carry the estimate.
+      </li>
+    </ul>
+    <p>
+      The final percentage is clamped to a 2%–98% range. It is an <strong>estimate for planning</strong
+      >, not a prediction: essays, recommendations, demonstrated interest, major choice, and
+      institutional priorities all sit outside any test-score model.
+    </p>
+
+    <h2>3. Safety, Target, and Reach bands</h2>
+    <ul>
+      <li><strong>Safety</strong> — estimated odds of 70% or higher.</li>
+      <li><strong>Target</strong> — estimated odds of 30%–69%.</li>
+      <li><strong>Reach</strong> — estimated odds below 30%.</li>
+    </ul>
+    <p>
+      The SAT bracket pages (
+      {SAT_SCORES.map((score) => (
+        <a href={satPath(score)}>{score}</a>
+      ))}
+      ) use a simpler score-only grouping so they stay readable: a bracket score above a college's
+      75th percentile is a Safety, inside the middle 50% is a Target, and within {REACH_WINDOW} points
+      below the 25th percentile is a Reach. Schools farther above your score than that window are not
+      listed as “reaches” — they are extreme reaches and excluded.
+    </p>
+
+    <h2>4. The list balance diagnostic</h2>
+    <p>
+      My College List checks the shape of your list automatically. You get a warning when more than
+      half of your schools are Reaches, when you have fewer than two Safeties, or — on longer lists —
+      when you have fewer than four Targets. The reference shape is
+      <strong>2 Safety / 4 Target / 2 Reach</strong>: ambitious, but with a floor under it.
+    </p>
+
+    <h2>5. Privacy</h2>
+    <p>
+      There is no account, no server, and no analytics. Your profile and saved list live in your
+      browser's <code>localStorage</code> and never leave your device. Clearing your browser data
+      clears your list.
+    </p>
+
+    <h2>6. Affiliate disclosure</h2>
+    <p>
+      CollegeOdds is monetized through the Amazon Associates Program. Some prep and application
+      resource links on the college chances pages and SAT bracket pages are affiliate links that
+      include the tag <code>lizardbros-20</code> and carry <code>rel="nofollow sponsored noopener"</code>.
+      <strong>As an Amazon Associate I earn from qualifying purchases.</strong> There is no extra
+      cost to you, no tracking scripts are loaded from Amazon, and product links are plain search
+      queries — never fake reviews.
+    </p>
+
+    <h2>7. Limitations you should know</h2>
+    <ul>
+      <li>Federal data lags the current cycle by roughly a year — always verify deadlines and requirements with each college.</li>
+      <li>Some colleges do not report test-score ranges; their odds lean on GPA and the acceptance rate alone.</li>
+      <li>GPA profiles are modeled planning references, not published institutional cutoffs.</li>
+      <li>Estimated odds describe a typical applicant with your academics, not your whole application.</li>
+    </ul>
+  </article>
+</BaseLayout>

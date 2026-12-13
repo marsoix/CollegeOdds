@@ -1,0 +1,84 @@
+---
+interface Props {
+  variant?: 'prep' | 'target';
+  context?: string;
+  heading?: string;
+}
+
+const { variant = 'prep', context } = Astro.props;
+
+const isPrep = variant === 'prep';
+
+const items = isPrep
+  ? [
+      {
+        href: `https://www.amazon.com/s?k=${encodeURIComponent('official SAT study guide 2026 edition')}&tag=lizardbros-20`,
+        title: 'Official SAT Study Guide',
+        note: 'Real past exams plus answer explanations — the highest-yield prep for a score push.',
+      },
+      {
+        href: `https://www.amazon.com/s?k=${encodeURIComponent('best ACT prep book 2026')}&tag=lizardbros-20`,
+        title: 'ACT Prep Guide (2026)',
+        note: 'Full-length practice tests and timing strategy if the ACT fits you better than the SAT.',
+      },
+      {
+        href: `https://www.amazon.com/s?k=${encodeURIComponent('SAT math practice workbook 2026')}&tag=lizardbros-20`,
+        title: 'SAT Math Practice Workbook',
+        note: 'Targeted drills for the section most students can improve the fastest.',
+      },
+    ]
+  : [
+      {
+        href: `https://www.amazon.com/s?k=${encodeURIComponent('college application essay guide 2026')}&tag=lizardbros-20`,
+        title: 'College Application Essay Guide',
+        note: 'A strong essay protects you when thousands of applicants share your scores.',
+      },
+      {
+        href: `https://www.amazon.com/s?k=${encodeURIComponent('scholarships and financial aid handbook 2026')}&tag=lizardbros-20`,
+        title: 'Scholarships & Financial Aid Handbook',
+        note: 'Compare aid offers and find money before you commit to a school.',
+      },
+      {
+        href: `https://www.amazon.com/s?k=${encodeURIComponent('college dorm room study essentials')}&tag=lizardbros-20`,
+        title: 'Dorm & Study Essentials',
+        note: 'The practical setup that makes first-year studying easier.',
+      },
+    ];
+
+const heading =
+  Astro.props.heading ??
+  (isPrep ? 'Recommended Prep & Application Resources' : 'Recommended Application & Money Resources');
+
+const intro = isPrep
+  ? context
+    ? `${context} — a focused prep plan moves the needle more than another campus tour. These are the resources we recommend first.`
+    : 'A focused prep plan moves the needle more than another campus tour. These are the resources we recommend first.'
+  : context
+    ? `${context} — your academics fit. Now protect the rest of the application: essays, aid, and offers.`
+    : 'Your academics fit — protect the rest of the application: essays, aid, and offers.';
+---
+
+<aside class="card mt-10 p-5 sm:p-6" aria-label="Recommended resources">
+  <p class="eyebrow">Editor's picks</p>
+  <h2 class="font-display mt-1 text-xl text-ink">{heading}</h2>
+  <p class="mt-2 text-sm leading-relaxed text-ink-2">{intro}</p>
+  <ul class="mt-5 grid gap-4 md:grid-cols-3">
+    {items.map((item) => (
+      <li class="rounded-lg border border-line bg-paper p-4">
+        <a
+          href={item.href}
+          target="_blank"
+          rel="nofollow sponsored noopener"
+          class="font-semibold text-navy no-underline hover:underline"
+        >
+          {item.title} ↗
+        </a>
+        <p class="mt-2 text-sm leading-relaxed text-ink-2">{item.note}</p>
+      </li>
+    ))}
+  </ul>
+  <p class="mt-4 text-xs text-ink-3">
+    As an Amazon Associate I earn from qualifying purchases. Links open Amazon in a new tab; there is
+    no extra cost to you.
+  </p>
+</aside>

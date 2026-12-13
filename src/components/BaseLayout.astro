@@ -1,0 +1,56 @@
+---
+import '@fontsource-variable/newsreader/standard.css';
+import '@fontsource-variable/inter';
+import '../styles/global.css';
+import SEO from '../components/SEO.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import ProfileBar from '../components/ProfileBar.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  canonical?: string;
+  noindex?: boolean;
+  jsonLd?: unknown[] | unknown;
+  showCompactProfile?: boolean;
+}
+
+const {
+  title,
+  description,
+  canonical,
+  noindex,
+  jsonLd,
+  showCompactProfile = true,
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en-US">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#faf8f5" />
+    <SEO title={title} description={description} canonical={canonical} noindex={noindex} jsonLd={jsonLd} />
+  </head>
+  <body class="min-h-screen bg-paper text-ink">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    {showCompactProfile && (
+      <div class="border-b border-line bg-paper/80">
+        <div class="mx-auto max-w-6xl py-2">
+          <ProfileBar variant="compact" />
+        </div>
+      </div>
+    )}
+    <main id="main" class="mx-auto max-w-6xl px-4 pb-4 pt-8 sm:px-6 sm:pt-10">
+      <slot />
+    </main>
+    <Footer />
+    <script>
+      import '../scripts/app.ts';
+    </script>
+  </body>
+</html>

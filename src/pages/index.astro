@@ -1,0 +1,235 @@
+---
+import BaseLayout from '../components/BaseLayout.astro';
+import ProfileBar from '../components/ProfileBar.astro';
+import { SAT_SCORES, satPath, statePathFromCode, stateName } from '../lib/states';
+import collegesData from '../data/colleges.json';
+import type { CollegeRecord } from '../lib/types';
+
+const colleges = collegesData as CollegeRecord[];
+const total = colleges.length;
+const totalFormatted = total.toLocaleString('en-US');
+const states = [...new Set(colleges.map((college) => college.state))].sort((a, b) =>
+  stateName(a).localeCompare(stateName(b), 'en', { sensitivity: 'base' }),
+);
+const withSat = colleges.filter((college) => college.sat25 !== null && college.sat75 !== null).length;
+
+const title = 'College Admission Odds Calculator — Compare Your Chances at 1,660 U.S. Colleges';
+const description = `Enter your GPA and SAT or ACT score once and instantly see your Safety, Target, and Reach odds at ${totalFormatted} U.S. four-year colleges. Save schools, check your list balance, and browse SAT score and state guides — free, no account.`;
+
+const faqs = [
+  {
+    question: 'How does the CollegeOdds admission calculator work?',
+    answer: `Enter your unweighted GPA, your SAT or ACT score (or choose test-optional), and your home state. CollegeOdds compares your academics with each college's reported acceptance rate, 25th–75th percentile test scores, and planning GPA profile, then classifies every school as a Safety (high odds), Target (realistic match), or Reach (competitive) with a plain-English explanation.`,
+  },
+  {
+    question: 'Is my data private?',
+    answer: 'Yes. Your profile and saved college list are stored only in your browser using localStorage. There is no account, no database, and nothing is sent to a server — the entire tool runs on static pages.',
+  },
+  {
+    question: 'How many colleges does CollegeOdds cover?',
+    answer: `${totalFormatted} four-year colleges across ${states.length} states and territories, compiled from public federal records (IPEDS / College Scorecard). ${withSat.toLocaleString('en-US')} of them report an SAT middle 50% range you can compare against directly.`,
+  },
+  {
+    question: 'What is a balanced college list?',
+    answer: 'A classic counselor-approved shape is about 2 Safety schools, 4 Target schools, and 2 Reach schools. CollegeOdds warns you automatically when more than half of your list is Reach schools or you have fewer than two Safeties.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'CollegeOdds Admission Odds Calculator',
+    url: 'https://collegeodds.online/',
+    applicationCategory: 'EducationalApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Requires JavaScript',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    description,
+    featureList: [
+      'Admission odds calculator for 1,660 U.S. four-year colleges',
+      'Safety, Target, and Reach classification with explanations',
+      'My College List builder with balance diagnostic',
+      'SAT score bracket guides and state admissions guides',
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+    })),
+  },
+];
+---
+
+<BaseLayout title={title} description={description} canonical="/" jsonLd={jsonLd} showCompactProfile={false}>
+  <script>
+    import '../scripts/explorer.ts';
+  </script>
+  <section class="pt-2">
+    <p class="eyebrow">Free · No account · Runs in your browser</p>
+    <h1 class="font-display display-1 mt-2 max-w-3xl text-navy">
+      What are your real odds of getting in?
+    </h1>
+    <p class="mt-4 max-w-2xl text-lg leading-relaxed text-ink-2">
+      Enter your academics once. CollegeOdds instantly classifies all
+      <strong class="font-semibold text-ink">{totalFormatted} U.S. four-year colleges</strong> into
+      Safety, Target, and Reach for your profile — then helps you build a balanced list.
+    </p>
+    <div class="mt-6">
+      <ProfileBar variant="hero" />
+    </div>
+  </section>
+
+  <section class="mt-12" aria-labelledby="matcher-heading">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <p class="eyebrow">Live matcher</p>
+        <h2 id="matcher-heading" class="font-display display-2 mt-1 text-navy">
+          Every college, sorted by your odds
+        </h2>
+      </div>
+      <a href="/my-list/" class="btn-quiet">View My List →</a>
+    </div>
+
+    <div class="card mt-5 p-4 sm:p-5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-semibold uppercase tracking-wide text-ink-3">Odds band</span>
+        <button type="button" class="chip" data-ex-band="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-ex-band="safety" aria-pressed="false">Safety</button>
+        <button type="button" class="chip" data-ex-band="target" aria-pressed="false">Target</button>
+        <button type="button" class="chip" data-ex-band="reach" aria-pressed="false">Reach</button>
+      </div>
+      <div class="mt-3 grid gap-3 sm:grid-cols-3">
+        <div>
+          <label class="field-label" for="ex-search">Search by name or city</label>
+          <input id="ex-search" class="field" type="search" data-ex-search placeholder="e.g. Michigan, Austin, Amherst" autocomplete="off" />
+        </div>
+        <div>
+          <label class="field-label" for="ex-state">State</label>
+          <select id="ex-state" class="field" data-ex-state>
+            <option value="">All states</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="ex-selectivity">Selectivity</label>
+          <select id="ex-selectivity" class="field" data-ex-selectivity>
+            <option value="">All levels</option>
+            <option value="most">Most selective (under 20%)</option>
+            <option value="selective">Selective (20–49%)</option>
+            <option value="accessible">Accessible (50%+)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <p data-ex-count class="tnum mt-4 text-sm font-medium text-ink-2">Loading the archive…</p>
+    <p data-ex-loading class="text-sm text-ink-3">Fetching 1,660 colleges from the static archive…</p>
+
+    <ol data-ex-results class="mt-4 grid gap-4" aria-live="polite"></ol>
+
+    <p
+      data-ex-empty
+      hidden
+      class="card mt-4 p-6 text-center text-sm text-ink-2">
+      No colleges match these filters. Try clearing the search or switching the odds band.
+    </p>
+
+    <div class="mt-6 text-center">
+      <button type="button" class="btn-primary" data-ex-more>Show more colleges</button>
+    </div>
+
+    <noscript>
+      <p class="card mt-6 p-4 text-sm text-ink-2">
+        JavaScript is disabled, so live filtering is unavailable. Browse the
+        <a class="text-target underline" href="/sat/1200-sat-colleges/">SAT score guides</a> or the
+        state guides below to explore colleges with reported admission data.
+      </p>
+    </noscript>
+  </section>
+
+  <section class="mt-14" aria-labelledby="sat-guides-heading">
+    <p class="eyebrow">Score brackets</p>
+    <h2 id="sat-guides-heading" class="font-display display-2 mt-1 text-navy">Find your SAT bracket</h2>
+    <p class="mt-3 max-w-2xl text-ink-2">
+      Each guide pre-groups colleges by where your score lands: comfortably above the 75th percentile
+      (Safety), inside the middle 50% (Target), or slightly below the 25th (Reach).
+    </p>
+    <ul class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      {SAT_SCORES.map((score) => (
+        <li>
+          <a class="card flex items-center justify-center p-4 text-sm font-semibold text-ink no-underline hover:border-navy hover:text-navy tnum" href={satPath(score)}>
+            {score} SAT
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="mt-14" aria-labelledby="state-guides-heading">
+    <p class="eyebrow">State guides</p>
+    <h2 id="state-guides-heading" class="font-display display-2 mt-1 text-navy">Browse colleges by state</h2>
+    <ul class="mt-5 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-4">
+      {states.map((code) => (
+        <li>
+          <a class="text-ink-2 no-underline hover:text-navy hover:underline" href={statePathFromCode(code)}>
+            {stateName(code)}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="mt-14" aria-labelledby="how-heading">
+    <p class="eyebrow">How it works</p>
+    <h2 id="how-heading" class="font-display display-2 mt-1 text-navy">A transparent model, not a black box</h2>
+    <div class="mt-6 grid gap-4 md:grid-cols-3">
+      <div class="card p-5">
+        <p class="tnum text-xs font-semibold text-target">01</p>
+        <h3 class="font-display mt-2 text-lg text-ink">Federal admissions data</h3>
+        <p class="mt-2 text-sm leading-relaxed text-ink-2">
+          Acceptance rates and 25th–75th percentile SAT/ACT ranges come from the U.S. Department of
+          Education's College Scorecard — the same records colleges report to IPEDS.
+        </p>
+      </div>
+      <div class="card p-5">
+        <p class="tnum text-xs font-semibold text-target">02</p>
+        <h3 class="font-display mt-2 text-lg text-ink">Your academic position</h3>
+        <p class="mt-2 text-sm leading-relaxed text-ink-2">
+          Your GPA and test score are compared with each college's reported band and planning GPA
+          profile. Sitting above the band raises the estimate; below it, lowers it.
+        </p>
+      </div>
+      <div class="card p-5">
+        <p class="tnum text-xs font-semibold text-target">03</p>
+        <h3 class="font-display mt-2 text-lg text-ink">A balanced list</h3>
+        <p class="mt-2 text-sm leading-relaxed text-ink-2">
+          Save schools to My List and CollegeOdds checks the shape of your list — warning you when
+          it is overloaded with Reach schools or short on Safeties.
+        </p>
+      </div>
+    </div>
+    <p class="mt-4 text-sm text-ink-3">
+      Read the full model description and data disclaimers on the
+      <a class="text-target underline" href="/methodology/">methodology page</a>.
+    </p>
+  </section>
+
+  <section class="mt-14" aria-labelledby="faq-heading">
+    <p class="eyebrow">Questions</p>
+    <h2 id="faq-heading" class="font-display display-2 mt-1 text-navy">About CollegeOdds</h2>
+    <div class="mt-5 grid gap-3">
+      {faqs.map((faq, index) => (
+        <details class="faq card p-4" open={index === 0}>
+          <summary class="flex items-center justify-between gap-4 font-medium text-ink">
+            {faq.question}
+          </summary>
+          <p class="mt-3 text-sm leading-relaxed text-ink-2">{faq.answer}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

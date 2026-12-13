@@ -1,0 +1,275 @@
+---
+import BaseLayout from '../../components/BaseLayout.astro';
+import CollegeRow from '../../components/CollegeRow.astro';
+import AmazonPicks from '../../components/AmazonPicks.astro';
+import collegesData from '../../data/colleges.json';
+import type { CollegeRecord } from '../../lib/types';
+import { asCollegeLite } from '../../lib/odds-engine';
+import {
+  formatCurrency,
+  formatGpa,
+  formatGpaRange,
+  formatNumber,
+  formatPercent,
+  formatScoreRange,
+  testPolicyLabel,
+} from '../../lib/format';
+import { SAT_SCORES, satPath, statePathFromCode } from '../../lib/states';
+
+export function getStaticPaths() {
+  const colleges = collegesData as CollegeRecord[];
+  return colleges.map((college) => ({ params: { slug: college.slug }, props: { college } }));
+}
+
+interface Props {
+  college: CollegeRecord;
+}
+
+const { college } = Astro.props;
+const colleges = collegesData as CollegeRecord[];
+const canonical = `/chances/${college.slug}/`;
+const location = [college.city, college.stateName].filter(Boolean).join(', ');
+
+const title = `What Are My Chances of Getting Into ${college.name}? (2026 GPA & SAT Odds)`;
+const description = `${college.name}${location ? ` in ${location}` : ''} admits ${formatPercent(college.acceptanceRate, 0)} of applicants${college.sat25 !== null && college.sat75 !== null ? ` with a middle 50% SAT of ${formatScoreRange(college.sat25, college.sat75)}` : ''}. See whether your GPA and SAT/ACT make it a Safety, Target, or Reach — and how to improve your odds.`;
+
+const lite = asCollegeLite(college);
+const isCompetitive = (college.acceptanceRate ?? 60) < 30;
+
+const faqs = [
+  {
+    question: `What are my chances of getting into ${college.name}?`,
+    answer:
+      college.acceptanceRate !== null
+        ? `${college.name} admits about ${formatPercent(college.acceptanceRate, 0)} of applicants in the most recent federal data year. Your personal odds depend on where your GPA and test scores sit inside the profile below: comfortably above it means high odds, inside it means a realistic match, and below it means a competitive reach. Use the calculator on this page for an instant estimate.`
+        : `${college.name} does not report a comparable acceptance rate in the current federal archive. Compare your GPA and test scores with the reported ranges below and confirm requirements with the admissions office.`,
+  },
+  {
+    question: `What SAT or ACT score do I need for ${college.name}?`,
+    answer:
+      college.sat25 !== null || college.sat75 !== null || college.act25 !== null || college.act75 !== null
+        ? `Admitted students at ${college.name} typically score ${formatScoreRange(college.sat25, college.sat75, 'an unreported SAT range')} on the SAT and ${formatScoreRange(college.act25, college.act75, 'an unreported ACT range')} on the ACT (middle 50%). Scoring at or above the 75th percentile makes you a stronger-than-average applicant; below the 25th percentile, the rest of your application has to carry more weight.`
+        : `${college.name} does not report SAT or ACT percentile ranges in the current federal archive. Its reported test policy is ${testPolicyLabel(college.testPolicy).toLowerCase()}. Confirm current requirements with the admissions office.`,
+  },
+  {
+    question: `What GPA do I need for ${college.name}?`,
+    answer:
+      college.gpaLow !== null && college.gpaHigh !== null
+        ? `The planning GPA profile for ${college.name} is ${formatGpaRange(college.gpaLow, college.gpaHigh)} on a 4.0 scale (midpoint ${formatGpa(college.gpaMid)}). This profile is modeled from the college's selectivity and reported test scores — it is a planning reference, not a published institutional cutoff. Rigor, essays, recommendations, and context all matter in a holistic review.`
+        : `${college.name} does not have enough reported data to model a GPA profile. Review the college's common data set or contact admissions for the latest admitted-student averages.`,
+  },
+];
+
+const site = 'https://collegeodds.online';
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'CollegeOdds', item: `${site}/` },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: `Colleges in ${college.stateName}`,
+        item: `${site}${statePathFromCode(college.state)}`,
+      },
+      { '@type': 'ListItem', position: 3, name: college.name, item: `${site}${canonical}` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+    })),
+  },
+];
+
+/* Similar colleges: closest acceptance rates in state, then nationwide peers. */
+const sameState = colleges
+  .filter((item) => item.state === college.state && item.slug !== college.slug)
+  .sort(
+    (a, b) =>
+      Math.abs((a.acceptanceRate ?? 50) - (college.acceptanceRate ?? 50)) -
+        Math.abs((b.acceptanceRate ?? 50) - (college.acceptanceRate ?? 50)) ||
+      a.name.localeCompare(b.name, 'en'),
+  )
+  .slice(0, 3);
+const stateSlugs = new Set(sameState.map((item) => item.slug));
+const peers = colleges
+  .filter((item) => item.slug !== college.slug && !stateSlugs.has(item.slug) && item.type === college.type)
+  .sort(
+    (a, b) =>
+      Math.abs((a.acceptanceRate ?? 50) - (college.acceptanceRate ?? 50)) -
+        Math.abs((b.acceptanceRate ?? 50) - (college.acceptanceRate ?? 50)) ||
+      a.name.localeCompare(b.name, 'en'),
+  )
+  .slice(0, 3);
+const similar = [...sameState, ...peers];
+
+const nearestBracket = SAT_SCORES.reduce((best, score) =>
+  Math.abs(score - (college.sat25 ?? 1000)) < Math.abs(best - (college.sat25 ?? 1000)) ? score : best,
+SAT_SCORES[0]);
+---
+
+<BaseLayout title={title} description={description} canonical={canonical} jsonLd={jsonLd}>
+  <nav aria-label="Breadcrumb" class="text-xs text-ink-3">
+    <ol class="flex flex-wrap items-center gap-2">
+      <li><a class="text-ink-3 no-underline hover:text-navy hover:underline" href="/">Home</a></li>
+      <li aria-hidden="true">/</li>
+      <li><a class="text-ink-3 no-underline hover:text-navy hover:underline" href={statePathFromCode(college.state)}>Colleges in {college.stateName}</a></li>
+      <li aria-hidden="true">/</li>
+      <li aria-current="page" class="font-medium text-ink-2">{college.name}</li>
+    </ol>
+  </nav>
+
+  <script type="application/json" data-colleges-blob set:html={JSON.stringify([lite])} />
+
+  <header class="mt-4">
+    <p class="eyebrow">{college.stateName} · {college.type === 'public' ? 'Public' : 'Private'} · Federal data {college.dataYear ?? 2024}</p>
+    <h1 class="font-display display-1 mt-2 text-navy">What are your chances at {college.name}?</h1>
+    <p class="mt-3 max-w-2xl text-lg leading-relaxed text-ink-2">
+      {location} · Admits <strong class="tnum font-semibold text-ink">{formatPercent(college.acceptanceRate, 0)}</strong> of applicants
+      {college.sat25 !== null && college.sat75 !== null
+        ? ` · SAT middle 50% ${formatScoreRange(college.sat25, college.sat75)}`
+        : ''}. Your odds below update instantly with your saved profile.
+    </p>
+  </header>
+
+  <section class="mt-6 grid gap-4 lg:grid-cols-[1.1fr_1fr]" aria-labelledby="odds-heading">
+    <div class="card p-5 sm:p-6" data-odds-detail data-slug={college.slug}>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="odds-heading" class="font-display text-xl text-ink">Your estimated odds</h2>
+        <span data-odds-band class="badge badge-neutral">Set your profile</span>
+      </div>
+      <div class="mt-5 flex items-end gap-4">
+        <p class="tnum font-display text-5xl leading-none text-navy" data-odds-percent>—%</p>
+        <div class="meter meter-target w-full max-w-xs" data-odds-meter><span style="width:0%"></span></div>
+      </div>
+      <p class="mt-3 text-sm font-medium text-ink-2" data-odds-desc>
+        Enter your GPA and test score above to see where you stand.
+      </p>
+      <ul class="mt-4 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-2" data-odds-reasons></ul>
+      <div class="mt-5 flex flex-wrap gap-3">
+        <button type="button" class="save-btn" data-save-btn data-slug={college.slug} aria-pressed="false">
+          <span data-save-icon>+</span>
+          <span data-save-label>Save to My List</span>
+        </button>
+        <a href="/my-list/" class="btn-quiet no-underline">Open My List →</a>
+      </div>
+    </div>
+
+    <div class="card p-5 sm:p-6">
+      <h2 class="font-display text-xl text-ink">Your score vs. the middle 50%</h2>
+      <p class="mt-2 text-sm text-ink-2">
+        {college.sat25 !== null && college.sat75 !== null
+          ? `Reported SAT band: ${formatScoreRange(college.sat25, college.sat75)}.`
+          : 'This college does not report an SAT band in the federal archive.'}
+        {college.act25 !== null && college.act75 !== null
+          ? ` ACT band: ${formatScoreRange(college.act25, college.act75)}.`
+          : ''}
+      </p>
+      <div class="mt-6 h-16" data-score-compare data-slug={college.slug}></div>
+      <div class="mt-8 flex justify-between text-[0.6875rem] font-medium uppercase tracking-wide text-ink-3">
+        <span class="tnum">{formatScoreRange(college.sat25, college.sat75, 'No SAT band reported')}</span>
+        <span>25th → 75th percentile</span>
+      </div>
+      <p class="mt-4 text-sm text-ink-2">
+        Test policy: <strong class="font-semibold text-ink">{testPolicyLabel(college.testPolicy)}</strong>
+      </p>
+    </div>
+  </section>
+
+  <section class="mt-8" aria-labelledby="profile-heading">
+    <p class="eyebrow">Admissions profile</p>
+    <h2 id="profile-heading" class="font-display display-2 mt-1 text-navy">{college.name} at a glance</h2>
+    <div class="card mt-5 overflow-x-auto">
+      <table class="w-full min-w-[36rem] text-left text-sm">
+        <tbody class="divide-y divide-line">
+          <tr>
+            <th scope="row" class="p-4 font-medium text-ink">Acceptance rate</th>
+            <td class="tnum p-4 font-semibold text-ink">{formatPercent(college.acceptanceRate, 0)}</td>
+            <td class="p-4 text-ink-2">Share of applicants admitted, latest federal data year.</td>
+          </tr>
+          <tr>
+            <th scope="row" class="p-4 font-medium text-ink">SAT middle 50%</th>
+            <td class="tnum p-4 font-semibold text-ink">{formatScoreRange(college.sat25, college.sat75)}</td>
+            <td class="p-4 text-ink-2">25th–75th percentile of admitted students.</td>
+          </tr>
+          <tr>
+            <th scope="row" class="p-4 font-medium text-ink">ACT middle 50%</th>
+            <td class="tnum p-4 font-semibold text-ink">{formatScoreRange(college.act25, college.act75)}</td>
+            <td class="p-4 text-ink-2">Composite score range.</td>
+          </tr>
+          <tr>
+            <th scope="row" class="p-4 font-medium text-ink">Planning GPA profile</th>
+            <td class="tnum p-4 font-semibold text-ink">{formatGpaRange(college.gpaLow, college.gpaHigh)}</td>
+            <td class="p-4 text-ink-2">Modeled from selectivity and test scores — not a published cutoff.</td>
+          </tr>
+          <tr>
+            <th scope="row" class="p-4 font-medium text-ink">Test policy</th>
+            <td class="p-4 font-semibold text-ink">{testPolicyLabel(college.testPolicy)}</td>
+            <td class="p-4 text-ink-2">As reported in the federal dataset.</td>
+          </tr>
+          <tr>
+            <th scope="row" class="p-4 font-medium text-ink">Undergraduates</th>
+            <td class="tnum p-4 font-semibold text-ink">{formatNumber(college.undergrads)}</td>
+            <td class="p-4 text-ink-2">Total undergraduate enrollment.</td>
+          </tr>
+          <tr>
+            <th scope="row" class="p-4 font-medium text-ink">Cost of attendance</th>
+            <td class="tnum p-4 font-semibold text-ink">{formatCurrency(college.costOfAttendance)}</td>
+            <td class="p-4 text-ink-2">List price before aid.</td>
+          </tr>
+          <tr>
+            <th scope="row" class="p-4 font-medium text-ink">Net price after aid</th>
+            <td class="tnum p-4 font-semibold text-ink">{formatCurrency(college.netPriceAfterAid)}</td>
+            <td class="p-4 text-ink-2">Typical cost for aided students.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    {college.scorecardUrl && (
+      <p class="mt-3 text-sm">
+        <a class="text-target underline" href={college.scorecardUrl} target="_blank" rel="noopener noreferrer">
+          View the federal College Scorecard record ↗
+        </a>
+      </p>
+    )}
+  </section>
+
+  <AmazonPicks
+    variant={isCompetitive ? 'prep' : 'target'}
+    context={isCompetitive
+      ? `${college.name} is a competitive admit (about ${formatPercent(college.acceptanceRate, 0)} accepted)`
+      : `${college.name} is a realistic admit for a well-prepared student (about ${formatPercent(college.acceptanceRate, 0)} accepted)`}
+  />
+
+  <section class="mt-12" aria-labelledby="faq-heading">
+    <p class="eyebrow">FAQ</p>
+    <h2 id="faq-heading" class="font-display display-2 mt-1 text-navy">Your questions about {college.name}</h2>
+    <div class="mt-5 grid gap-3">
+      {faqs.map((faq, index) => (
+        <details class="faq card p-4" open={index === 0}>
+          <summary class="flex items-center justify-between gap-4 font-medium text-ink">{faq.question}</summary>
+          <p class="mt-3 text-sm leading-relaxed text-ink-2">{faq.answer}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <section class="mt-12" aria-labelledby="similar-heading">
+    <p class="eyebrow">Keep comparing</p>
+    <h2 id="similar-heading" class="font-display display-2 mt-1 text-navy">Colleges with similar odds</h2>
+    <ul class="mt-5 grid gap-4 md:grid-cols-2">
+      {similar.map((item) => <CollegeRow college={asCollegeLite(item)} showBadge />)}
+    </ul>
+    <p class="mt-5 text-sm text-ink-2">
+      Compare by score instead: browse
+      <a class="text-target underline" href={satPath(nearestBracket)}>the {nearestBracket} SAT bracket</a>
+      or all <a class="text-target underline" href={statePathFromCode(college.state)}>colleges in {college.stateName}</a>.
+    </p>
+  </section>
+</BaseLayout>

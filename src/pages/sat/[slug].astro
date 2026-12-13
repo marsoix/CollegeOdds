@@ -1,0 +1,223 @@
+---
+import BaseLayout from '../../components/BaseLayout.astro';
+import CollegeRow from '../../components/CollegeRow.astro';
+import AmazonPicks from '../../components/AmazonPicks.astro';
+import collegesData from '../../data/colleges.json';
+import type { CollegeRecord, OddsBand } from '../../lib/types';
+import { asCollegeLite, classifySatBracket, REACH_WINDOW } from '../../lib/odds-engine';
+import { formatNumber, formatPercent } from '../../lib/format';
+import { SAT_SCORES, satPath, stateName } from '../../lib/states';
+
+export function getStaticPaths() {
+  return SAT_SCORES.map((score) => ({
+    params: { slug: `${score}-sat-colleges` },
+    props: { score },
+  }));
+}
+
+interface Props {
+  score: number;
+}
+
+const { score } = Astro.props;
+const colleges = collegesData as CollegeRecord[];
+
+const groups: Record<OddsBand, CollegeRecord[]> = { safety: [], target: [], reach: [] };
+let skipped = 0;
+for (const college of colleges) {
+  const band = classifySatBracket(score, college);
+  if (!band) {
+    if (college.sat25 !== null && college.sat75 !== null) skipped += 1;
+    continue;
+  }
+  groups[band].push(college);
+}
+for (const band of ['safety', 'target', 'reach'] as OddsBand[]) {
+  groups[band].sort((a, b) => (a.acceptanceRate ?? 101) - (b.acceptanceRate ?? 101) || a.name.localeCompare(b.name, 'en'));
+}
+
+const bracketStates = [...new Set([...groups.safety, ...groups.target, ...groups.reach].map((college) => college.state))].sort(
+  (a, b) => stateName(a).localeCompare(stateName(b), 'en', { sensitivity: 'base' }),
+);
+
+const totalGrouped = groups.safety.length + groups.target.length + groups.reach.length;
+const avgAcceptance = (list: CollegeRecord[]) =>
+  list.length
+    ? `${formatPercent(
+        list.reduce((sum, college) => sum + (college.acceptanceRate ?? 0), 0) / list.length,
+        0,
+      )} avg. admit`
+    : '—';
+
+const canonical = `/sat/${score}-sat-colleges/`;
+const title = `Best Colleges for a ${score} SAT Score — Safety, Target & Reach Schools`;
+const description = `See the best colleges for a ${score} SAT score: ${groups.safety.length} Safety schools where ${score} beats their 75th percentile, ${groups.target.length} Target schools where ${score} sits inside the middle 50%, and ${groups.reach.length} Reach schools just above your range. Filter by state.`;
+
+const bandCopy: Record<OddsBand, { label: string; blurb: string }> = {
+  safety: {
+    label: 'Safety schools',
+    blurb: `Colleges where a ${score} SAT sits above the reported 75th percentile — your score is comfortably stronger than most admitted students.`,
+  },
+  target: {
+    label: 'Target schools',
+    blurb: `Colleges where a ${score} SAT lands inside the reported middle 50% — a realistic match with a normal application.`,
+  },
+  reach: {
+    label: 'Reach schools',
+    blurb: `Colleges where a ${score} SAT falls slightly below the reported 25th percentile (within ${REACH_WINDOW} points) — possible, but the rest of your application has to carry more weight.`,
+  },
+};
+
+const site = 'https://collegeodds.online';
+const faqs = [
+  {
+    question: `Is a ${score} SAT a good score for college admissions?`,
+    answer: `It depends on where you apply. This page groups ${formatNumber(totalGrouped)} four-year colleges by how a ${score} SAT compares with their reported middle 50%: ${formatNumber(groups.safety.length)} treat it as above their 75th percentile (Safety), ${formatNumber(groups.target.length)} have you inside their typical range (Target), and ${formatNumber(groups.reach.length)} are slightly above your range (Reach). The right list usually mixes all three.`,
+  },
+  {
+    question: `Which colleges are Safety schools with a ${score} SAT?`,
+    answer: `${formatNumber(groups.safety.length)} colleges in this archive report a 75th percentile below ${score} (${avgAcceptance(groups.safety)}). Any of them is a high-odds option on test scores alone — confirm GPA, cost, and program fit before you call it a true Safety.`,
+  },
+  {
+    question: `How do I raise a ${score} SAT into a higher bracket?`,
+    answer: `Focused practice on your weakest section is the highest-yield move, and official practice exams matter more than generic drills. Raising your score by 50–100 points moves whole groups of colleges from Reach to Target and from Target to Safety. Compare the adjacent brackets on this page to see exactly what those points buy you.`,
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'CollegeOdds', item: `${site}/` },
+      { '@type': 'ListItem', position: 2, name: `${score} SAT colleges`, item: `${site}${canonical}` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+    })),
+  },
+];
+
+const adjacent = SAT_SCORES.filter((item) => Math.abs(item - score) === 50);
+---
+
+<BaseLayout title={title} description={description} canonical={canonical} jsonLd={jsonLd}>
+  <script>
+    import '../../scripts/bracket-filter.ts';
+  </script>
+
+  <nav aria-label="Breadcrumb" class="text-xs text-ink-3">
+    <ol class="flex flex-wrap items-center gap-2">
+      <li><a class="text-ink-3 no-underline hover:text-navy hover:underline" href="/">Home</a></li>
+      <li aria-hidden="true">/</li>
+      <li aria-current="page" class="font-medium text-ink-2">{score} SAT colleges</li>
+    </ol>
+  </nav>
+
+  <header class="mt-4">
+    <p class="eyebrow">SAT score bracket · {score}/1600</p>
+    <h1 class="font-display display-1 mt-2 text-navy">Best colleges for a {score} SAT score</h1>
+    <p class="mt-4 max-w-2xl text-lg leading-relaxed text-ink-2">
+      Every college below reports an SAT middle 50% to the federal archive. We grouped
+      {totalGrouped > 0 ? ` all ${formatNumber(totalGrouped)} of them` : ' them'} by exactly where a
+      <strong class="tnum font-semibold text-ink">{score}</strong> lands: above the 75th percentile
+      (Safety), inside the middle 50% (Target), or slightly below the 25th (Reach).
+    </p>
+    <div class="mt-5 flex flex-wrap gap-3">
+      <span class="badge badge-safety badge-dot tnum">Safety · {formatNumber(groups.safety.length)}</span>
+      <span class="badge badge-target badge-dot tnum">Target · {formatNumber(groups.target.length)}</span>
+      <span class="badge badge-reach badge-dot tnum">Reach · {formatNumber(groups.reach.length)}</span>
+    </div>
+    <div class="mt-5 flex flex-wrap items-center gap-3">
+      <label class="text-sm font-medium text-ink-2" for={`state-${score}`}>Filter by state</label>
+      <select id={`state-${score}`} class="field max-w-56" data-bracket-state>
+        <option value="">All states</option>
+        {bracketStates.map((code) => (
+          <option value={code}>{stateName(code)}</option>
+        ))}
+      </select>
+      {adjacent.map((item) => (
+        <a class="btn-quiet no-underline tnum" href={satPath(item)}>
+          {item < score ? `← ${item} SAT` : `${item} SAT →`}
+        </a>
+      ))}
+    </div>
+  </header>
+
+  {(['safety', 'target', 'reach'] as OddsBand[]).map((band) => (
+    <section class="mt-10" data-group data-group={band} aria-labelledby={`${band}-heading`}>
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 id={`${band}-heading`} class="font-display text-2xl text-navy">{bandCopy[band].label}</h2>
+        <span class={`badge badge-${band} tnum`} data-group-count>
+          {formatNumber(groups[band].length)} {groups[band].length === 1 ? 'college' : 'colleges'}
+        </span>
+        <span class="text-xs text-ink-3 tnum">{avgAcceptance(groups[band])}</span>
+      </div>
+      <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink-2">{bandCopy[band].blurb}</p>
+      {groups[band].length === 0 ? (
+        <p class="card mt-4 p-4 text-sm text-ink-2">
+          No colleges in this bracket — try the adjacent SAT scores above.
+        </p>
+      ) : (
+        <ul class="mt-4 grid gap-4 lg:grid-cols-2">
+          {groups[band].map((college) => <CollegeRow college={asCollegeLite(college)} />)}
+        </ul>
+      )}
+    </section>
+  ))}
+
+  <p class="mt-8 rounded-lg border border-line bg-card p-4 text-sm leading-relaxed text-ink-2">
+    <strong class="font-semibold text-ink">Notes on this bracket.</strong> Colleges that do not
+    report an SAT range to the federal archive are not grouped here. Schools whose 25th percentile is
+    more than {REACH_WINDOW} points above {score} are treated as extreme reaches and left off — a
+    {score} would sit far below their typical admit. Test-optional applicants can still be admitted
+    at any of these schools; this page is a score comparison, not a rule. Change your profile at the
+    top of the page to see live odds that also weigh your GPA.
+  </p>
+
+  <AmazonPicks
+    variant={score < 1300 ? 'prep' : 'target'}
+    context={score < 1300
+      ? `A ${score} SAT is a solid base, and 50–100 more points would shift whole brackets of schools toward Safety`
+      : `A ${score} SAT keeps most Target doors open, so the marginal work moves to essays and aid`}
+  />
+
+  <section class="mt-10" aria-labelledby="jump-heading">
+    <p class="eyebrow">Quick jumps</p>
+    <h2 id="jump-heading" class="font-display text-xl mt-1 text-navy">Every SAT bracket guide</h2>
+    <ul class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      {SAT_SCORES.map((item) => (
+        <li>
+          <a
+            class:list={[
+              'card flex items-center justify-center p-3 text-sm font-semibold no-underline tnum',
+              item === score ? 'border-navy text-navy' : 'text-ink hover:border-navy hover:text-navy',
+            ]}
+            href={satPath(item)}
+            aria-current={item === score ? 'page' : undefined}>
+            {item} SAT
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="mt-10" aria-labelledby="sat-faq-heading">
+    <p class="eyebrow">FAQ</p>
+    <h2 id="sat-faq-heading" class="font-display display-2 mt-1 text-navy">{score} SAT — your questions</h2>
+    <div class="mt-5 grid gap-3">
+      {faqs.map((faq, index) => (
+        <details class="faq card p-4" open={index === 0}>
+          <summary class="flex items-center justify-between gap-4 font-medium text-ink">{faq.question}</summary>
+          <p class="mt-3 text-sm leading-relaxed text-ink-2">{faq.answer}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

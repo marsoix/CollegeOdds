@@ -1,0 +1,41 @@
+---
+import BaseLayout from '../components/BaseLayout.astro';
+import { SAT_SCORES, satPath, statePathFromCode, stateName } from '../lib/states';
+
+const title = 'Page Not Found — CollegeOdds';
+const description = 'The page you were looking for does not exist. Jump back to the admission odds calculator, SAT bracket guides, or state college guides.';
+---
+
+<BaseLayout title={title} description={description} noindex>
+  <section class="py-16 text-center">
+    <p class="eyebrow">404</p>
+    <h1 class="font-display display-1 mt-2 text-navy">This page took a gap year.</h1>
+    <p class="mx-auto mt-4 max-w-md text-ink-2">
+      The address doesn't match any page on CollegeOdds. The calculator, the SAT bracket guides, and
+      every state guide are one click away.
+    </p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a class="btn-primary no-underline" href="/">Back to the calculator</a>
+      <a class="btn-quiet no-underline" href="/my-list/">My College List</a>
+      <a class="btn-quiet no-underline" href="/methodology/">Methodology</a>
+    </div>
+    <div class="mt-10">
+      <p class="text-xs font-semibold uppercase tracking-wide text-ink-3">Popular SAT brackets</p>
+      <ul class="mt-3 flex flex-wrap justify-center gap-2">
+        {SAT_SCORES.slice(4, 11).map((score) => (
+          <li>
+            <a class="btn-quiet no-underline tnum" href={satPath(score)}>{score} SAT</a>
+          </li>
+        ))}
+      </ul>
+      <p class="mt-6 text-xs font-semibold uppercase tracking-wide text-ink-3">Popular states</p>
+      <ul class="mt-3 flex flex-wrap justify-center gap-2">
+        {['CA', 'NY', 'TX', 'FL', 'PA', 'OH'].map((code) => (
+          <li>
+            <a class="btn-quiet no-underline" href={statePathFromCode(code)}>{stateName(code)}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+</BaseLayout>
